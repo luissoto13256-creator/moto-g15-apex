@@ -1,0 +1,9 @@
+# Build outputs
+app/build/
+*.keystore
+*.jks
+*.idsig
+dist/
+*.log
+tmp/
+.DS_Store

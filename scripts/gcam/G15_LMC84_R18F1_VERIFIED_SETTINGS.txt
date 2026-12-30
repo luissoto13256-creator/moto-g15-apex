@@ -1,0 +1,26 @@
+# Guía de Configuración Verificada — LMC 8.4 R18F1 en Moto G15 (lamu)
+#
+# NOTA DE INTEGRIDAD:
+# Motorola desactiva RAW16 en /vendor/lib64/libmtkcam_metastore.so de fábrica.
+# Sin root + módulo RAW16 compatible con el SHA-256 exacto de tu build vendor
+# (ej. https://github.com/RchrdAriza/moto-g15-raw para VVTA35.51-153),
+# GCam cerrará al iniciar porque HDR+ requiere frames Bayer RAW.
+#
+# No incluimos un XML de shared_prefs con claves inventadas porque cada port
+# cambia los nombres/índices internos. Configura estos 4 valores verificados
+# directamente dentro de LMC 8.4 R18F1:
+#
+#   1. RAW format                  -> RAW16   (el HAL solo expone RAW16, NO RAW10)
+#   2. Hexagon DSP                 -> OFF     (Hexagon es exclusivo de Qualcomm)
+#   3. Black level                 -> 64      (nivel de negro medido real del sensor; white=1023)
+#   4. High resolution viewfinder  -> ON      (sube la vista previa de 640x480 a 1280x960)
+#
+# Nota verificada para edición directa de shared_prefs de LMC 8.4 R18F1:
+#   <string name="pref_vfres_key">1</string>
+#   (Debe ser STRING; guardarlo como <boolean> provoca ClassCastException al abrir.)
+#
+# Limitaciones reales del HAL en lamu:
+#   - Solo 1 cámara abierta simultáneamente (funciones dual-cam no funcionan).
+#   - RAW16 trasero (S5KJNSSQ, 4080x3072, GBRG): ~13.3 fps sostenidos.
+#   - RAW16 frontal (SC820CS, 3264x2448, BGGR): ~14.8 fps sostenidos.
+#   - Cámara auxiliar 5MP (SC520CS): sin RAW16 en el parche actual.

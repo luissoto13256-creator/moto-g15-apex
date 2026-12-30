@@ -1,0 +1,6 @@
+id=g15_apex
+name=G15 Apex Kernel Guard (Moto G15 / lamu)
+version=v1.0.0
+versionCode=100
+author=luissoto13256-creator
+description=Ajustes reales y seguros (VM, eMMC 5.1 read_ahead, cached_apps_freezer, nodos MediaTek ged/fpsgo si existen) para Motorola Moto G15 (lamu / MT6768-MT6769). Mantiene protecciones térmicas HW intactas. Incluye botón Action para cambiar entre balanced, gaming y editing.
