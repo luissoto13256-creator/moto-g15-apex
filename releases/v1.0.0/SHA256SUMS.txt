@@ -1,0 +1,3 @@
+e1a2abb95010baa4303b8584c06b3790a82e99f259a2558d3921a679ecec964b  releases/v1.0.0/G15Apex-v1.0.0.apk
+ffe51f8a544de279b0fde2cddf146311560a78921a19aaa4c94eae8de47ef414  releases/v1.0.0/G15-Apex-Magisk-v1.0.0.zip
+cad59362c43eedce30ea8b7345bcb42420e8d0b40bcf57a57e81f653d913b5e2  releases/v1.0.0/g15_apex.sh

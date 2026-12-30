@@ -35,7 +35,7 @@ Lee el análisis técnico completo y la matriz **Verdad vs. Placebo** en [docs/R
 ## Guía Rápida
 
 ### Opción A — APK en el teléfono (recomendada, sin PC tras iniciar Shizuku)
-1. Descarga `G15Apex-v1.0.0.apk` desde [Releases](../../releases) e instálala.
+1. Descarga [`G15Apex-v1.0.0.apk`](releases/v1.0.0/G15Apex-v1.0.0.apk) (53 KB, [checksums](releases/v1.0.0/SHA256SUMS.txt)) e instálala.
 2. *(Opcional pero recomendado)* Instala e inicia **Shizuku** mediante *Depuración inalámbrica* (Android 15 no necesita root ni PC).
 3. Abre **G15 Apex**, toca el badge superior derecho (`SHIZUKU · AUTORIZAR`) y concede el permiso.
 4. En **Estado**, revisa tu RAM, swap/RAM Boost, temperatura, Hz reales y capacidad Camera2/RAW16.
@@ -79,7 +79,7 @@ En **Windows PowerShell**:
 ```
 
 ### Opción C — Root (Magisk / KernelSU / APatch)
-1. Flashea `G15-Apex-Magisk-v1.0.0.zip` desde Releases.
+1. Flashea [`G15-Apex-Magisk-v1.0.0.zip`](releases/v1.0.0/G15-Apex-Magisk-v1.0.0.zip) (3.8 KB).
 2. El instalador verifica `lamu` / `mt6768` / `mt6769` antes de instalar.
 3. Inicia en modo `balanced`. Pulsa el botón **Action** dentro de Magisk/KernelSU para alternar `balanced` → `gaming` → `editing`.
 4. Revisa el registro real en `/data/adb/modules/g15_apex/applied.log`.
