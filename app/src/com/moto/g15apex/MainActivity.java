@@ -7,7 +7,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -42,8 +41,8 @@ import java.util.concurrent.Executors;
 import rikka.shizuku.ShizukuBridge;
 
 /**
- * G15 Apex — Non-placebo system performance tuning suite for Motorola Moto G15 (lamu).
- * 100% offline (no INTERNET permission), supports Shizuku (ADB UID 2000), Root (su), and ADB script export.
+ * G15 Apex v2.0.0 — 100% NO-ROOT flagship optimization suite for Motorola Moto G15 (lamu / Android 15).
+ * Zero INTERNET permission, Shizuku IPC (ADB UID 2000), ADB export, Quick Settings Tile, real benchmarking.
  */
 public class MainActivity extends Activity implements ShizukuBridge.StatusListener {
     private static final int REQ_CAMERA = 101;
@@ -58,6 +57,7 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
     private static final int COL_AMBER = Color.parseColor("#F59E0B");
     private static final int COL_RED = Color.parseColor("#EF4444");
     private static final int COL_GREEN = Color.parseColor("#10B981");
+    private static final int COL_BLUE = Color.parseColor("#38BDF8");
     private static final int COL_TEXT = Color.parseColor("#F0F4F8");
     private static final int COL_SUB = Color.parseColor("#9FB0C3");
     private static final int COL_MUTED = Color.parseColor("#6E8196");
@@ -67,7 +67,6 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
     private final StringBuilder consoleLog = new StringBuilder();
 
     private LinearLayout rootLayout;
-    private LinearLayout headerStatusRow;
     private TextView backendBadge;
     private ScrollView contentScroll;
     private LinearLayout contentContainer;
@@ -76,18 +75,30 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
 
     private int currentTab = 0;
     private float selectedDownscale = 0.75f;
+    private String selectedAnim = "0.35";
+    private int selectedCachedLimit = 64;
+    private boolean keepFreezer = true;
+    private boolean disableAdServices = true;
+    private boolean applyMaliGuard = true;
     private boolean useFixedClock = false;
+
     private DeviceDiagnostics.Snapshot lastSnapshot;
     private List<AppInfoHelper.AppItem> cachedApps = new ArrayList<>();
     private ShellExecutor.Backend currentBackend = ShellExecutor.Backend.ADB_ONLY;
+    private String flagPhantom = "?";
+    private String flagCached = "?";
+    private String flagCompaction = "?";
+    private String flagUsap = "?";
+    private String flagRenderer = "?";
+    private String flagDns = "?";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         buildShellUi();
         ShizukuBridge.addListener(this);
-        consoleAppend("G15 Apex v1.0.0 iniciado — 100% offline, cero placebos.\n");
-        refreshAllAsync(true);
+        consoleAppend("G15 Apex v2.0.0 — 100% SIN ROOT · Offline · Cero placebos.\n");
+        refreshAllAsync();
     }
 
     @Override
@@ -99,15 +110,13 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
 
     @Override
     public void onStatusChanged() {
-        refreshBackendAsync();
+        refreshAllAsync();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_CAMERA) {
-            refreshAllAsync(false);
-        }
+        if (requestCode == REQ_CAMERA) refreshAllAsync();
     }
 
     private void buildShellUi() {
@@ -115,15 +124,11 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         rootLayout.setBackgroundColor(COL_BG);
 
-        // Edge-to-edge safe inset handling for Android 15
         rootLayout.setOnApplyWindowInsetsListener((v, insets) -> {
             int top, bottom, left, right;
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets sys = insets.getInsets(WindowInsets.Type.systemBars());
-                top = sys.top;
-                bottom = sys.bottom;
-                left = sys.left;
-                right = sys.right;
+                top = sys.top; bottom = sys.bottom; left = sys.left; right = sys.right;
             } else {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
@@ -134,40 +139,34 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
             return insets;
         });
 
-        // Header bar
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackgroundColor(COL_SURFACE);
         header.setPadding(dp(16), dp(12), dp(16), dp(12));
 
-        headerStatusRow = new LinearLayout(this);
-        headerStatusRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerStatusRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleCol.setLayoutParams(titleLp);
-
-        TextView title = makeText("G15 APEX", 19, COL_TEAL, true);
-        title.setLetterSpacing(0.08f);
-        TextView subtitle = makeText("Suite real para Moto G15 (lamu) · Sin placebos", 11, COL_SUB, false);
+        TextView title = makeText("G15 APEX v2.0", 18, COL_TEAL, true);
+        title.setLetterSpacing(0.07f);
         titleCol.addView(title);
-        titleCol.addView(subtitle);
+        titleCol.addView(makeText("100% Sin Root · Moto G15 (lamu) · Android 15", 11, COL_SUB, false));
 
         backendBadge = makeBadge("DETECTANDO...", COL_AMBER);
         backendBadge.setOnClickListener(v -> handleBackendTap());
 
-        headerStatusRow.addView(titleCol);
-        headerStatusRow.addView(backendBadge);
-        header.addView(headerStatusRow);
+        row.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(backendBadge);
+        header.addView(row);
 
-        View dividerTop = new View(this);
-        dividerTop.setBackgroundColor(COL_BORDER);
-        header.addView(dividerTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-        rootLayout.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        View divTop = new View(this);
+        divTop.setBackgroundColor(COL_BORDER);
+        header.addView(divTop, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        rootLayout.addView(header);
 
-        // Scrollable body
         contentScroll = new ScrollView(this);
         contentScroll.setFillViewport(true);
         contentContainer = new LinearLayout(this);
@@ -176,16 +175,15 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         contentScroll.addView(contentContainer);
         rootLayout.addView(contentScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // Bottom divider + tab bar
-        View dividerBot = new View(this);
-        dividerBot.setBackgroundColor(COL_BORDER);
-        rootLayout.addView(dividerBot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        View divBot = new View(this);
+        divBot.setBackgroundColor(COL_BORDER);
+        rootLayout.addView(divBot, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
         navBar = new LinearLayout(this);
         navBar.setOrientation(LinearLayout.HORIZONTAL);
         navBar.setBackgroundColor(COL_SURFACE);
         navBar.setPadding(dp(4), dp(6), dp(4), dp(8));
-        rootLayout.addView(navBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        rootLayout.addView(navBar);
 
         setContentView(rootLayout);
         renderNavBar();
@@ -194,15 +192,14 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
 
     private void renderNavBar() {
         navBar.removeAllViews();
-        String[] labels = {"Estado", "Perfiles", "Juegos", "RAM/Bloat", "Shell/Mitos"};
+        String[] labels = {"Estado", "Insignia", "Anti-Kill", "Apps/ART", "Shell/Bloat"};
         for (int i = 0; i < labels.length; i++) {
             final int idx = i;
-            TextView tab = makeText(labels[i], 11, i == currentTab ? COL_TEAL : COL_MUTED, i == currentTab);
+            boolean active = i == currentTab;
+            TextView tab = makeText(labels[i], 10.5f, active ? COL_TEAL : COL_MUTED, active);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(dp(4), dp(8), dp(4), dp(8));
-            if (i == currentTab) {
-                tab.setBackground(roundBox(COL_TEAL_DIM, 0, 0, 10));
-            }
+            tab.setPadding(dp(2), dp(9), dp(2), dp(9));
+            if (active) tab.setBackground(roundBox(COL_TEAL_DIM, 0, 0, 10));
             tab.setOnClickListener(v -> {
                 currentTab = idx;
                 renderNavBar();
@@ -213,28 +210,29 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         }
     }
 
-    private void refreshAllAsync(boolean checkRoot) {
+    private void refreshAllAsync() {
         executor.execute(() -> {
-            ShellExecutor.Backend b = ShellExecutor.detectBackend(checkRoot);
+            ShellExecutor.Backend b = ShellExecutor.detectBackend();
             DeviceDiagnostics.Snapshot snap = DeviceDiagnostics.collect(MainActivity.this);
             List<AppInfoHelper.AppItem> apps = AppInfoHelper.listLaunchableApps(MainActivity.this);
+            String ph = "?", ca = "?", co = "?", us = "?", re = "?", dn = "?";
+            if (b == ShellExecutor.Backend.SHIZUKU_SHELL) {
+                ph = ShellExecutor.queryValue("settings get global settings_enable_monitor_phantom_procs", "?");
+                ca = ShellExecutor.queryValue("device_config get activity_manager max_cached_processes", "?");
+                co = ShellExecutor.queryValue("device_config get activity_manager use_compaction", "?");
+                us = ShellExecutor.queryValue("device_config get runtime_native_boot usap_pool_enabled", "?");
+                re = ShellExecutor.queryValue("getprop debug.hwui.renderer", "default");
+                dn = ShellExecutor.queryValue("settings get global private_dns_mode", "auto");
+            }
+            final String fPh = ph, fCa = ca, fCo = co, fUs = us, fRe = re, fDn = dn;
             main.post(() -> {
                 currentBackend = b;
                 lastSnapshot = snap;
                 cachedApps = apps;
+                flagPhantom = fPh; flagCached = fCa; flagCompaction = fCo;
+                flagUsap = fUs; flagRenderer = fRe; flagDns = fDn;
                 updateBackendBadge();
                 renderCurrentTab();
-            });
-        });
-    }
-
-    private void refreshBackendAsync() {
-        executor.execute(() -> {
-            ShellExecutor.Backend b = ShellExecutor.detectBackend(true);
-            main.post(() -> {
-                currentBackend = b;
-                updateBackendBadge();
-                if (currentTab == 0) renderCurrentTab();
             });
         });
     }
@@ -244,25 +242,14 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
             backendBadge.setText("SHIZUKU · AUTORIZAR");
             backendBadge.setBackground(roundBox(Color.parseColor("#3B2806"), COL_AMBER, 1, 999));
             backendBadge.setTextColor(COL_AMBER);
-            return;
-        }
-        switch (currentBackend) {
-            case ROOT:
-            case SHIZUKU_ROOT:
-                backendBadge.setText(currentBackend.label);
-                backendBadge.setBackground(roundBox(Color.parseColor("#0B3527"), COL_GREEN, 1, 999));
-                backendBadge.setTextColor(COL_GREEN);
-                break;
-            case SHIZUKU_SHELL:
-                backendBadge.setText("SHIZUKU · ADB");
-                backendBadge.setBackground(roundBox(COL_TEAL_DIM, COL_TEAL, 1, 999));
-                backendBadge.setTextColor(COL_TEAL);
-                break;
-            default:
-                backendBadge.setText("MODO ADB/SCRIPT");
-                backendBadge.setBackground(roundBox(Color.parseColor("#2A2230"), COL_AMBER, 1, 999));
-                backendBadge.setTextColor(COL_AMBER);
-                break;
+        } else if (currentBackend == ShellExecutor.Backend.SHIZUKU_SHELL) {
+            backendBadge.setText("SHIZUKU · SIN ROOT");
+            backendBadge.setBackground(roundBox(COL_TEAL_DIM, COL_TEAL, 1, 999));
+            backendBadge.setTextColor(COL_TEAL);
+        } else {
+            backendBadge.setText("MODO ADB / SCRIPT");
+            backendBadge.setBackground(roundBox(Color.parseColor("#2A2230"), COL_AMBER, 1, 999));
+            backendBadge.setTextColor(COL_AMBER);
         }
     }
 
@@ -273,21 +260,21 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         }
         if (currentBackend == ShellExecutor.Backend.ADB_ONLY) {
             new AlertDialog.Builder(this)
-                .setTitle("Activar ejecución en el dispositivo")
-                .setMessage("Para aplicar ajustes directo desde la APK sin PC:\n\n"
-                    + "1. Instala e inicia Shizuku usando Depuración inalámbrica (sin root).\n"
-                    + "2. O usa Magisk / KernelSU si tienes root.\n"
-                    + "3. Sin ninguno, puedes pulsar 'Copiar ADB' en cualquier perfil y ejecutarlo desde PC o Termux/rish.")
+                .setTitle("100% Sin Root — Activar Shizuku")
+                .setMessage("1. Activa Opciones de desarrollador -> Depuración inalámbrica.\n"
+                    + "2. Inicia Shizuku en el teléfono (no necesita PC ni root).\n"
+                    + "3. Vuelve a G15 Apex y toca 'SHIZUKU · AUTORIZAR'.\n\n"
+                    + "También puedes usar 'Copiar ADB' en cualquier tarjeta para correrlo desde PC.")
                 .setPositiveButton("Abrir Shizuku", (d, w) -> {
                     Intent launch = getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
                     if (launch != null) startActivity(launch);
                     else toast("Shizuku no está instalado.");
                 })
-                .setNeutralButton("Re-escanear", (d, w) -> refreshBackendAsync())
+                .setNeutralButton("Re-escanear", (d, w) -> refreshAllAsync())
                 .setNegativeButton("Cerrar", null)
                 .show();
         } else {
-            toast("Backend activo: " + currentBackend.label);
+            toast("Conectado sin root vía Shizuku (UID 2000).");
         }
     }
 
@@ -296,10 +283,10 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         liveConsoleView = null;
         switch (currentTab) {
             case 0: renderDashboard(); break;
-            case 1: renderProfiles(); break;
-            case 2: renderApps(); break;
-            case 3: renderRamAndDebloat(); break;
-            case 4: renderShellAndMyths(); break;
+            case 1: renderFlagshipProfiles(); break;
+            case 2: renderAntiKill(); break;
+            case 3: renderAppsAndArt(); break;
+            case 4: renderShellAndDebloat(); break;
         }
     }
 
@@ -310,25 +297,60 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
             return;
         }
 
-        // Device identity card
+        // Hero Flagship CTA
+        LinearLayout hero = makeCard();
+        hero.setBackground(roundBox(Color.parseColor("#0D2627"), COL_TEAL, 1, 14));
+        hero.addView(makeText("MODO INSIGNIA · 100% SIN ROOT", 15, COL_TEAL, true));
+        hero.addView(spacer(4));
+        hero.addView(makeText(
+            "Desactiva Phantom Process Killer, activa App Compaction + USAP Pool + UFFD GC, apaga AdServices/Telemetría, aplica Mali-G52 SkiaGL Guard, compila SystemUI/Launcher/Cámara en ART speed y ejecuta TRIM eMMC.",
+            12, COL_TEXT, false));
+        hero.addView(spacer(10));
+        Button heroBtn = makeButton("Activar Modo Insignia Ahora", COL_TEAL, COL_BG);
+        heroBtn.setOnClickListener(v -> runScriptBatch("Modo Insignia Total",
+            TuningCatalog.buildFlagshipScript(selectedCachedLimit, selectedAnim, keepFreezer,
+                disableAdServices, applyMaliGuard, installedCorePackages())));
+        hero.addView(heroBtn);
+        contentContainer.addView(hero);
+
+        // Hardware Identity
         LinearLayout devCard = makeCard();
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView modelTv = makeText(s.brand.toUpperCase(Locale.US) + " " + s.model, 16, COL_TEXT, true);
-        top.addView(modelTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(makeText(s.brand.toUpperCase(Locale.US) + " " + s.model, 15, COL_TEXT, true),
+            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         top.addView(makeBadge(s.isMotoG15 ? "LAMU OK" : "GENÉRICO", s.isMotoG15 ? COL_TEAL : COL_AMBER));
         devCard.addView(top);
-        devCard.addView(spacer(6));
+        devCard.addView(spacer(5));
         devCard.addView(makeText(String.format(Locale.US,
-            "Codename: %s  ·  Plataforma: %s  ·  Android %s (SDK %d)\nCPU: %d núcleos · ABI: %s\nBuild: %s",
-            s.device, s.hardware, s.androidRelease, s.sdkInt, s.cpuCores, s.abis, s.buildDisplay),
-            12, COL_SUB, false));
+            "Codename: %s · %s · Android %s (SDK %d) · %d núcleos\nPantalla: %dx%d @ %.0f Hz (soportadas: %s)\nBatería: %d%% (%s) · %.1f °C · %d mV",
+            s.device, s.hardware, s.androidRelease, s.sdkInt, s.cpuCores,
+            s.screenW, s.screenH, s.activeHz, TextUtils.isEmpty(s.supportedHz) ? "N/A" : s.supportedHz,
+            s.batteryPct, s.batteryStatus, s.batteryTempC, s.batteryVoltageMv), 11.5f, COL_SUB, false));
         contentContainer.addView(devCard);
 
-        // RAM & eMMC Swap Warning card
+        // Live Android 15 Flags Card
+        LinearLayout flagsCard = makeCard();
+        flagsCard.addView(makeText("Estado en Vivo — Flags Anti-Kill & Velocidad", 14, COL_TEXT, true));
+        flagsCard.addView(spacer(5));
+        flagsCard.addView(makeText(String.format(Locale.US,
+            "• Phantom Monitor: %s  (ideal: false)\n"
+                + "• App Compaction: %s  (ideal: true)\n"
+                + "• max_cached_processes: %s  (ideal: 48–64)\n"
+                + "• USAP Pool (arranque rápido): %s  (ideal: true)\n"
+                + "• Renderer Mali HWUI: %s  (ideal: skiagl)\n"
+                + "• DNS Privado: %s",
+            flagPhantom, flagCompaction, flagCached, flagUsap, flagRenderer, flagDns), 11.5f, COL_SUB, false));
+        if (currentBackend != ShellExecutor.Backend.SHIZUKU_SHELL) {
+            flagsCard.addView(spacer(4));
+            flagsCard.addView(makeText("Autoriza Shizuku para leer valores en tiempo real.", 11, COL_AMBER, false));
+        }
+        contentContainer.addView(flagsCard);
+
+        // RAM & Swap Card
         LinearLayout ramCard = makeCard();
-        ramCard.addView(makeText("Memoria RAM y Almacenamiento eMMC 5.1", 14, COL_TEXT, true));
+        ramCard.addView(makeText("RAM 4 GB y Almacenamiento eMMC 5.1", 14, COL_TEXT, true));
         ramCard.addView(spacer(6));
         long usedMb = Math.max(0, s.ramTotalMb - s.ramAvailMb);
         int pct = s.ramTotalMb > 0 ? (int) ((usedMb * 100L) / s.ramTotalMb) : 0;
@@ -336,306 +358,337 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         pb.setMax(100);
         pb.setProgress(pct);
         ramCard.addView(pb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
-        ramCard.addView(spacer(6));
+        ramCard.addView(spacer(5));
         ramCard.addView(makeText(String.format(Locale.US,
-            "RAM: %d MB libre / %d MB total (%d%% en uso)\nSwap total: %d MB (libre: %d MB)\n/data libre: %d GB / %d GB",
-            s.ramAvailMb, s.ramTotalMb, pct, s.swapTotalMb, s.swapFreeMb, s.storageFreeGb, s.storageTotalGb),
-            12, COL_SUB, false));
+            "RAM: %d MB libre / %d MB (%d%% uso) · Swap: %d MB\n/data libre: %d GB / %d GB",
+            s.ramAvailMb, s.ramTotalMb, pct, s.swapTotalMb, s.storageFreeGb, s.storageTotalGb), 11.5f, COL_SUB, false));
         if (s.possibleRamBoost) {
-            ramCard.addView(spacer(6));
-            ramCard.addView(makeText(
-                "ALERTA: Swap elevado o swap en almacenamiento detectado. Si RAM Boost está activo en tu Moto G15, desactívalo en Ajustes -> Sistema -> Rendimiento -> RAM Boost para eliminar tirones I/O en eMMC 5.1.",
-                12, COL_AMBER, true));
+            ramCard.addView(spacer(5));
+            ramCard.addView(makeText("ALERTA: Swap elevado detectado. Desactiva RAM Boost en Ajustes -> Sistema -> Rendimiento -> RAM Boost.", 11.5f, COL_AMBER, true));
         }
         contentContainer.addView(ramCard);
 
-        // Display & Thermal card
-        LinearLayout dispCard = makeCard();
-        dispCard.addView(makeText("Pantalla y Térmicas", 14, COL_TEXT, true));
-        dispCard.addView(spacer(6));
-        dispCard.addView(makeText(String.format(Locale.US,
-            "Resolución física: %dx%d\nFrecuencia activa: %.0f Hz  |  Soportadas: %s\nBatería: %d%% (%s) · %.1f °C · %d mV",
-            s.screenW, s.screenH, s.activeHz,
-            TextUtils.isEmpty(s.supportedHz) ? "N/A" : s.supportedHz,
-            s.batteryPct, s.batteryStatus, s.batteryTempC, s.batteryVoltageMv),
-            12, COL_SUB, false));
-        dispCard.addView(spacer(4));
-        if (s.activeHz <= 61f && (s.supportedHz == null || !s.supportedHz.contains("90"))) {
-            dispCard.addView(makeText(
-                "Límite físico verificado: panel de 60 Hz. Cualquier app/script que prometa 90 Hz o 120 Hz es placebo.",
-                11, COL_MUTED, false));
-        }
-        contentContainer.addView(dispCard);
-
-        // Camera2 RAW16 probe
+        // Camera2 card
         LinearLayout camCard = makeCard();
-        LinearLayout camHead = new LinearLayout(this);
-        camHead.setOrientation(LinearLayout.HORIZONTAL);
-        camHead.setGravity(Gravity.CENTER_VERTICAL);
-        camHead.addView(makeText("Camera2 API / RAW16", 14, COL_TEXT, true),
+        LinearLayout ch = new LinearLayout(this);
+        ch.setOrientation(LinearLayout.HORIZONTAL);
+        ch.setGravity(Gravity.CENTER_VERTICAL);
+        ch.addView(makeText("Camera2 API / RAW16", 14, COL_TEXT, true),
             new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        camHead.addView(makeBadge(s.anyCameraRaw ? "RAW16 ACTIVO" : "RAW BLOQUEADO",
+        ch.addView(makeBadge(s.anyCameraRaw ? "RAW16 ACTIVO" : "RAW BLOQUEADO OEM",
             s.anyCameraRaw ? COL_GREEN : COL_AMBER));
-        camCard.addView(camHead);
-        camCard.addView(spacer(6));
-
+        camCard.addView(ch);
+        camCard.addView(spacer(4));
         if (s.cameras.isEmpty()) {
-            camCard.addView(makeText("Sin datos Camera2. Concede permiso de cámara para leer capacidades reales.", 12, COL_SUB, false));
-            Button reqCam = makeButton("Conceder permiso de cámara", COL_TEAL, COL_BG);
-            reqCam.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA));
-            camCard.addView(spacer(6));
-            camCard.addView(reqCam);
+            Button rc = makeSmallButton("Conceder permiso de cámara para inspeccionar", COL_SURFACE_ALT, COL_TEAL);
+            rc.setOnClickListener(v -> requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA));
+            camCard.addView(rc);
         } else {
             for (DeviceDiagnostics.CameraReport c : s.cameras) {
                 camCard.addView(makeText(String.format(Locale.US,
-                    "ID %s (%s) · %s · RAW: %s · Manual: %s\nJPEG máx: %s · RAW máx: %s · FPS: %s",
-                    c.id, c.facing, c.hwLevel, c.hasRaw ? "SÍ" : "NO", c.hasManualSensor ? "SÍ" : "NO",
-                    c.maxJpeg, c.maxRaw, c.fpsRanges), 11, COL_SUB, false));
-                camCard.addView(spacer(5));
-            }
-            if (!s.anyCameraRaw) {
-                camCard.addView(makeText(
-                    "Motorola desactiva RAW16 en libmtkcam_metastore.so de fábrica (por eso GCam falla sin root). Mira 'Shell/Mitos' para la guía verificada LMC 8.4 + módulo root.",
-                    11, COL_AMBER, false));
+                    "ID %s (%s) · %s · RAW: %s · JPEG máx: %s",
+                    c.id, c.facing, c.hwLevel, c.hasRaw ? "SÍ" : "NO", c.maxJpeg), 11, COL_SUB, false));
             }
         }
         contentContainer.addView(camCard);
 
-        Button refreshBtn = makeButton("Actualizar diagnóstico real", COL_SURFACE_ALT, COL_TEAL);
-        refreshBtn.setOnClickListener(v -> refreshAllAsync(true));
-        contentContainer.addView(refreshBtn);
+        Button rb = makeButton("Actualizar diagnóstico en vivo", COL_SURFACE_ALT, COL_TEAL);
+        rb.setOnClickListener(v -> refreshAllAsync());
+        contentContainer.addView(rb);
     }
 
-    private void renderProfiles() {
-        // Downscale selector card
-        LinearLayout dsCard = makeCard();
-        dsCard.addView(makeText("Resolución Backbuffer Gaming (Mali-G52 MC2)", 14, COL_TEXT, true));
-        dsCard.addView(spacer(4));
-        dsCard.addView(makeText(
-            "Impacto real #1 sin root: reduce los píxeles que renderiza la GPU de 2 núcleos @ 820 MHz.",
-            12, COL_SUB, false));
-        dsCard.addView(spacer(8));
+    private void renderFlagshipProfiles() {
+        // Tuning selectors
+        LinearLayout cfg = makeCard();
+        cfg.addView(makeText("Ajuste fino de Gaming & Fluidez UI", 14, COL_TEXT, true));
+        cfg.addView(spacer(6));
+        cfg.addView(makeText("Downscale Backbuffer GPU (Mali-G52 MC2): " + TuningCatalog.downscaleStats(selectedDownscale), 11.5f, COL_TEAL, true));
+        cfg.addView(spacer(4));
+        cfg.addView(makeChipRow(new String[]{"0.85x", "0.80x", "0.75x", "0.70x"},
+            String.format(Locale.US, "%.2fx", selectedDownscale),
+            val -> { selectedDownscale = Float.parseFloat(val.replace("x", "")); renderCurrentTab(); }));
 
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        float[] factors = {0.85f, 0.80f, 0.75f, 0.70f};
-        for (float f : factors) {
-            boolean active = Math.abs(f - selectedDownscale) < 0.005f;
-            TextView chip = makeText(String.format(Locale.US, "%.2fx", f), 12, active ? COL_BG : COL_TEXT, true);
-            chip.setBackground(roundBox(active ? COL_TEAL : COL_SURFACE_ALT, active ? COL_TEAL : COL_BORDER, 1, 999));
-            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(8);
-            chip.setOnClickListener(v -> {
-                selectedDownscale = f;
-                renderCurrentTab();
-            });
-            chips.addView(chip, lp);
-        }
-        hsv.addView(chips);
-        dsCard.addView(hsv);
-        dsCard.addView(spacer(6));
-        dsCard.addView(makeText("Moto G15 (1080×2400): " + TuningCatalog.downscaleStats(selectedDownscale), 12, COL_TEAL, true));
+        cfg.addView(spacer(8));
+        cfg.addView(makeText("Velocidad de animaciones UI (respuesta insignia):", 11.5f, COL_SUB, true));
+        cfg.addView(spacer(4));
+        cfg.addView(makeChipRow(new String[]{"0.25", "0.35", "0.5", "1.0"}, selectedAnim,
+            val -> { selectedAnim = val; renderCurrentTab(); }));
 
-        CheckBox fixedCb = new CheckBox(this);
-        fixedCb.setText("Incluir Modo Reloj Fijo (anti-picos/estabilidad, NO overclock)");
-        fixedCb.setTextColor(COL_SUB);
-        fixedCb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        fixedCb.setChecked(useFixedClock);
-        fixedCb.setOnCheckedChangeListener((b, c) -> useFixedClock = c);
-        dsCard.addView(spacer(4));
-        dsCard.addView(fixedCb);
-        contentContainer.addView(dsCard);
+        CheckBox cbAds = new CheckBox(this);
+        cbAds.setText("Apagar AdServices / Privacy Sandbox y telemetría interna");
+        cbAds.setTextColor(COL_SUB); cbAds.setTextSize(11.5f); cbAds.setChecked(disableAdServices);
+        cbAds.setOnCheckedChangeListener((b, c) -> disableAdServices = c);
+        cfg.addView(cbAds);
+
+        CheckBox cbMali = new CheckBox(this);
+        cbMali.setText("Incluir Mali-G52 SkiaGL Guard (anti-tearing video)");
+        cbMali.setTextColor(COL_SUB); cbMali.setTextSize(11.5f); cbMali.setChecked(applyMaliGuard);
+        cbMali.setOnCheckedChangeListener((b, c) -> applyMaliGuard = c);
+        cfg.addView(cbMali);
+
+        CheckBox cbFixed = new CheckBox(this);
+        cbFixed.setText("Modo Reloj Fijo en Gaming (estabilidad, NO overclock)");
+        cbFixed.setTextColor(COL_SUB); cbFixed.setTextSize(11.5f); cbFixed.setChecked(useFixedClock);
+        cbFixed.setOnCheckedChangeListener((b, c) -> useFixedClock = c);
+        cfg.addView(cbFixed);
+        contentContainer.addView(cfg);
 
         List<String> gamePkgs = AppInfoHelper.getInstalledMatching(this, TuningCatalog.KNOWN_GAMES);
         List<String> creatorPkgs = AppInfoHelper.getInstalledMatching(this, TuningCatalog.KNOWN_CREATORS);
 
-        addProfileCard("Gaming Competitivo (60 FPS estables)",
-            "Game Mode performance + downscale " + String.format(Locale.US, "%.2f", selectedDownscale)
-                + " + ART speed en juegos detectados (" + gamePkgs.size() + ") + freezer + sin escaneo Wi-Fi/BLE + fstrim.",
+        addProfileCard("Modo Insignia Total (Velocidad + Anti-Kill)",
+            "Combina Anti-Kill (Phantom OFF + Compaction + " + selectedCachedLimit + "), USAP Pool, UFFD GC, AdServices OFF, Mali Guard, Anim " + selectedAnim + "x, ART Núcleo + cleanup + fstrim.",
             COL_TEAL,
-            TuningCatalog.buildGamingScript(selectedDownscale, useFixedClock, gamePkgs));
+            TuningCatalog.buildFlagshipScript(selectedCachedLimit, selectedAnim, keepFreezer,
+                disableAdServices, applyMaliGuard, installedCorePackages()));
+
+        addProfileCard("Gaming Competitivo (60 FPS estables)",
+            "Downscale " + String.format(Locale.US, "%.2fx", selectedDownscale) + " + Game Mode performance + ART speed + Proteger juegos (" + gamePkgs.size() + ") + Anti-Kill + Mali Guard.",
+            COL_BLUE,
+            TuningCatalog.buildGamingScript(selectedDownscale, useFixedClock, selectedCachedLimit, selectedAnim, gamePkgs));
 
         addProfileCard("Edición & Render (CapCut / VN / Alight / LR)",
-            "Conserva vista previa FHD+ nativa (sin downscale) + ART speed en editores (" + creatorPkgs.size()
-                + ") + sin blurs + fstrim para escrituras eMMC 5.1 sostenidas.",
+            "Vista previa 1080×2400 nativa (sin downscale) + ART speed + Proteger apps (" + creatorPkgs.size() + ") + Anti-Kill + TRIM eMMC.",
             COL_GREEN,
-            TuningCatalog.buildEditingScript(creatorPkgs));
+            TuningCatalog.buildEditingScript(selectedCachedLimit, creatorPkgs));
 
         addProfileCard("Fotografía & Cámara",
-            "Precompila cámara stock y editores foto en ART speed + fstrim + sin blurs. "
-                + (lastSnapshot != null && lastSnapshot.anyCameraRaw ? "RAW16 detectado." : "HAL stock sin RAW16."),
+            "ART speed + Protección anti-kill en cámara/editores + Mali Guard + fstrim.",
             COL_AMBER,
             TuningCatalog.buildPhotoScript(creatorPkgs));
 
+        // DNS Privado card
+        LinearLayout dnsCard = makeCard();
+        dnsCard.addView(makeText("DNS Privado (Latencia Gaming y Anti-Rastreadores)", 14, COL_TEXT, true));
+        dnsCard.addView(spacer(6));
+        LinearLayout drow = new LinearLayout(this);
+        drow.setOrientation(LinearLayout.HORIZONTAL);
+        Button bCf = makeSmallButton("Cloudflare 1.1.1.1", COL_TEAL, COL_BG);
+        bCf.setOnClickListener(v -> runScriptBatch("DNS Cloudflare", TuningCatalog.buildDnsScript("cloudflare")));
+        Button bAg = makeSmallButton("AdGuard DNS", COL_GREEN, COL_BG);
+        bAg.setOnClickListener(v -> runScriptBatch("DNS AdGuard", TuningCatalog.buildDnsScript("adguard")));
+        Button bAu = makeSmallButton("Auto", COL_SURFACE_ALT, COL_TEXT);
+        bAu.setOnClickListener(v -> runScriptBatch("DNS Auto", TuningCatalog.buildDnsScript("auto")));
+        drow.addView(bCf, weightLp(1f, 6));
+        drow.addView(bAg, weightLp(1f, 6));
+        drow.addView(bAu, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dnsCard.addView(drow);
+        contentContainer.addView(dnsCard);
+
+        // Quick Settings Tile reminder + Mali Guard button
+        addProfileCard("Reaplicar Mali-G52 Guard (Tras reiniciar)",
+            "setprop debug.hwui.* se resetea al reiniciar. También puedes añadir el mosaico 'G15 Apex Boost' en los Ajustes Rápidos de Android 15.",
+            COL_TEAL, TuningCatalog.buildQuickTileBoostScript());
+
         addProfileCard("Restaurar Stock (1-Click Undo)",
-            "Revierte game_overlay, Game Mode, fixed-performance-mode, escalas de animación y blurs.",
-            COL_RED,
-            TuningCatalog.buildRestoreScript(mergeLists(gamePkgs, creatorPkgs)));
+            "Reactiva sync de device_config, restaura Phantom Monitor, animaciones 1.0x, DNS auto, blurs, game_overlay y Game Mode estándar.",
+            COL_RED, TuningCatalog.buildRestoreScript(mergeLists(gamePkgs, creatorPkgs)));
     }
 
-    private void addProfileCard(String title, String desc, int accent, String script) {
+    private void renderAntiKill() {
         LinearLayout card = makeCard();
-        card.addView(makeText(title, 15, accent, true));
+        card.setBackground(roundBox(Color.parseColor("#18202B"), COL_AMBER, 1, 14));
+        card.addView(makeText("Motor Anti-Kill para 4 GB RAM (100% Sin Root)", 15, COL_AMBER, true));
+        card.addView(spacer(5));
+        card.addView(makeText(
+            "Desactiva el Phantom Process Killer (Signal 9), activa App Compaction (comprime apps en caché dentro de RAM antes de que el sistema las cierre) y amplía las ranuras de caché.",
+            12, COL_TEXT, false));
+        card.addView(spacer(6));
+        card.addView(makeText(
+            "Límite físico honesto: LMKD del kernel Linux NO puede apagarse sin root (si se apagara, Android se congelaría al llegar a 0 MB). Compaction + Anti-Phantom + Whitelist evitan la mayoría de cierres prematuros.",
+            11, COL_SUB, false));
+        card.addView(spacer(8));
+
+        card.addView(makeText("Límite de procesos en caché (4 GB recomendado: 48 o 64):", 11.5f, COL_TEAL, true));
         card.addView(spacer(4));
-        card.addView(makeText(desc, 12, COL_SUB, false));
-        card.addView(spacer(10));
+        card.addView(makeChipRow(new String[]{"32", "48", "64"}, String.valueOf(selectedCachedLimit),
+            val -> { selectedCachedLimit = Integer.parseInt(val); renderCurrentTab(); }));
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button apply = makeButton("Aplicar ahora", accent, COL_BG);
-        apply.setOnClickListener(v -> runScriptBatch(title, script));
-        Button copy = makeButton("Copiar ADB", COL_SURFACE_ALT, COL_TEXT);
-        copy.setOnClickListener(v -> copyText(title + " (ADB)", toAdbCommandBlock(script)));
+        CheckBox cbFrz = new CheckBox(this);
+        cbFrz.setText("Activar cached_apps_freezer (congela en RAM sin matar; ideal gaming/batería)");
+        cbFrz.setTextColor(COL_SUB); cbFrz.setTextSize(11.5f); cbFrz.setChecked(keepFreezer);
+        cbFrz.setOnCheckedChangeListener((b, c) -> keepFreezer = c);
+        card.addView(spacer(4));
+        card.addView(cbFrz);
+        card.addView(spacer(8));
 
-        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp1.rightMargin = dp(8);
-        row.addView(apply, lp1);
-        row.addView(copy, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(row);
+        LinearLayout brow = new LinearLayout(this);
+        brow.setOrientation(LinearLayout.HORIZONTAL);
+        Button onBtn = makeButton("Activar Anti-Kill", COL_AMBER, COL_BG);
+        onBtn.setOnClickListener(v -> runScriptBatch("Anti-Kill ON (" + selectedCachedLimit + ")",
+            TuningCatalog.buildAntiKillScript(true, selectedCachedLimit, keepFreezer)));
+        Button offBtn = makeButton("Restaurar Stock", COL_SURFACE_ALT, COL_RED);
+        offBtn.setOnClickListener(v -> runScriptBatch("Anti-Kill OFF",
+            TuningCatalog.buildAntiKillScript(false, 32, true)));
+        Button copyBtn = makeSmallButton("Copiar ADB", COL_SURFACE_ALT, COL_TEXT);
+        copyBtn.setOnClickListener(v -> copyText("Anti-Kill ADB",
+            toAdbCommandBlock(TuningCatalog.buildAntiKillScript(true, selectedCachedLimit, keepFreezer))));
+        brow.addView(onBtn, weightLp(1f, 6));
+        brow.addView(offBtn, weightLp(1f, 6));
+        brow.addView(copyBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(brow);
         contentContainer.addView(card);
+
+        // Per-app Protect / Restrict list
+        LinearLayout hdr = makeCard();
+        hdr.addView(makeText("Protección por App: No matar vs. Restringir fondo", 14, COL_TEXT, true));
+        hdr.addView(spacer(3));
+        hdr.addView(makeText("'Proteger' añade la app a la lista blanca Doze, bucket active y RUN_ANY_IN_BACKGROUND allow. 'Restringir' libera su RAM de fondo sin borrarla.", 11, COL_SUB, false));
+        contentContainer.addView(hdr);
+
+        int count = 0;
+        for (AppInfoHelper.AppItem item : cachedApps) {
+            if (count++ >= 50) break;
+            LinearLayout ac = makeCard();
+            LinearLayout head = new LinearLayout(this);
+            head.setOrientation(LinearLayout.HORIZONTAL);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout tc = new LinearLayout(this);
+            tc.setOrientation(LinearLayout.VERTICAL);
+            tc.addView(makeText(item.label, 13.5f, COL_TEXT, true));
+            tc.addView(makeText(item.pkg, 10, COL_MUTED, false));
+            head.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (item.isGame) head.addView(makeBadge("JUEGO", COL_TEAL));
+            else if (item.isCreator) head.addView(makeBadge("CREACIÓN", COL_GREEN));
+            ac.addView(head);
+            ac.addView(spacer(6));
+
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            Button bp = makeSmallButton("Proteger (No matar)", COL_GREEN, COL_BG);
+            bp.setOnClickListener(v -> runScriptBatch("Proteger " + item.label, TuningCatalog.buildProtectAppScript(item.pkg)));
+            Button br = makeSmallButton("Restringir RAM", COL_SURFACE_ALT, COL_AMBER);
+            br.setOnClickListener(v -> runScriptBatch("Restringir " + item.label, TuningCatalog.buildRestrictAppScript(item.pkg)));
+            r.addView(bp, weightLp(1f, 6));
+            r.addView(br, weightLp(1f, 0));
+            ac.addView(r);
+            contentContainer.addView(ac);
+        }
     }
 
-    private void renderApps() {
-        LinearLayout intro = makeCard();
-        intro.addView(makeText("Gestión por App (Game Mode + ART AOT)", 14, COL_TEXT, true));
-        intro.addView(spacer(4));
-        intro.addView(makeText("Downscale activo para botones rápidos: " + String.format(Locale.US, "%.2fx", selectedDownscale)
-            + " (" + TuningCatalog.downscaleStats(selectedDownscale) + "). Cambia el factor en la pestaña 'Perfiles'.",
-            12, COL_SUB, false));
-        contentContainer.addView(intro);
+    private void renderAppsAndArt() {
+        // Core ART compilation card
+        LinearLayout coreCard = makeCard();
+        coreCard.addView(makeText("Turbo de Tiempos de Carga (ART AOT + Cleanup + TRIM)", 14, COL_TEAL, true));
+        coreCard.addView(spacer(4));
+        List<String> core = installedCorePackages();
+        coreCard.addView(makeText("Compila el núcleo crítico (" + core.size() + " paquetes: SystemUI, Launcher, Teclado, Ajustes, WebView, Cámara) en modo nativo ARM64 'speed', limpia basura ART y ejecuta sm fstrim.", 11.5f, COL_SUB, false));
+        coreCard.addView(spacer(8));
+        LinearLayout cr = new LinearLayout(this);
+        cr.setOrientation(LinearLayout.HORIZONTAL);
+        Button bCore = makeButton("Compilar Núcleo UI", COL_TEAL, COL_BG);
+        bCore.setOnClickListener(v -> runScriptBatch("ART Núcleo UI", TuningCatalog.buildCoreCompileScript(core)));
+        Button bCopy = makeButton("Copiar ADB", COL_SURFACE_ALT, COL_TEXT);
+        bCopy.setOnClickListener(v -> copyText("ART Núcleo ADB", toAdbCommandBlock(TuningCatalog.buildCoreCompileScript(core))));
+        cr.addView(bCore, weightLp(1f, 6));
+        cr.addView(bCopy, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        coreCard.addView(cr);
+        contentContainer.addView(coreCard);
 
-        if (cachedApps.isEmpty()) {
-            contentContainer.addView(makeText("No se encontraron apps.", 13, COL_SUB, false));
-            return;
-        }
+        // Real Benchmark Summary
+        LinearLayout benchCard = makeCard();
+        benchCard.addView(makeText("Benchmark Real (Antes vs. Después)", 14, COL_BLUE, true));
+        benchCard.addView(spacer(3));
+        benchCard.addView(makeText(BenchmarkHelper.readBaselineSummary(this), 11.5f, COL_TEXT, false));
+        benchCard.addView(makeText("Pulsa 'Medir ms' en cualquier app para medir am start -W + jank gráfico real.", 11, COL_MUTED, false));
+        contentContainer.addView(benchCard);
 
         int shown = 0;
         for (AppInfoHelper.AppItem item : cachedApps) {
-            if (shown >= 60) break;
-            shown++;
+            if (shown++ >= 55) break;
             LinearLayout card = makeCard();
             LinearLayout head = new LinearLayout(this);
             head.setOrientation(LinearLayout.HORIZONTAL);
             head.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout txtCol = new LinearLayout(this);
-            txtCol.setOrientation(LinearLayout.VERTICAL);
-            txtCol.addView(makeText(item.label, 14, COL_TEXT, true));
-            txtCol.addView(makeText(item.pkg, 10, COL_MUTED, false));
-            head.addView(txtCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            LinearLayout tc = new LinearLayout(this);
+            tc.setOrientation(LinearLayout.VERTICAL);
+            tc.addView(makeText(item.label, 13.5f, COL_TEXT, true));
+            tc.addView(makeText(item.pkg, 10, COL_MUTED, false));
+            head.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (item.isGame) head.addView(makeBadge("JUEGO", COL_TEAL));
             else if (item.isCreator) head.addView(makeBadge("CREACIÓN", COL_GREEN));
             card.addView(head);
-            card.addView(spacer(8));
+            card.addView(spacer(6));
 
-            LinearLayout btnRow = new LinearLayout(this);
-            btnRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
             String fStr = String.format(Locale.US, "%.2f", selectedDownscale);
-
             Button bGame = makeSmallButton("Game " + fStr, COL_TEAL, COL_BG);
             bGame.setOnClickListener(v -> runScriptBatch(item.label + " GameMode",
                 "device_config put game_overlay " + item.pkg + " mode=2,downscaleFactor=" + fStr + ":mode=3,downscaleFactor=0.70\n"
                     + "cmd game mode performance " + item.pkg));
-
             Button bArt = makeSmallButton("ART Speed", COL_SURFACE_ALT, COL_TEXT);
-            bArt.setOnClickListener(v -> runScriptBatch(item.label + " ART",
-                "cmd package compile -m speed -f " + item.pkg));
-
+            bArt.setOnClickListener(v -> runScriptBatch(item.label + " ART", "cmd package compile -m speed -f " + item.pkg));
+            Button bBench = makeSmallButton("Medir ms", COL_SURFACE_ALT, COL_BLUE);
+            bBench.setOnClickListener(v -> runBenchmark(item));
             Button bReset = makeSmallButton("Reset", COL_SURFACE_ALT, COL_RED);
             bReset.setOnClickListener(v -> runScriptBatch(item.label + " Reset",
                 "device_config delete game_overlay " + item.pkg + "\ncmd game mode standard " + item.pkg));
 
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.rightMargin = dp(6);
-            btnRow.addView(bGame, lp);
-            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp2.rightMargin = dp(6);
-            btnRow.addView(bArt, lp2);
-            btnRow.addView(bReset, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            card.addView(btnRow);
+            row.addView(bGame, weightLp(1f, 4));
+            row.addView(bArt, weightLp(1f, 4));
+            row.addView(bBench, weightLp(1f, 4));
+            row.addView(bReset, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            card.addView(row);
             contentContainer.addView(card);
         }
     }
 
-    private void renderRamAndDebloat() {
+    private void renderShellAndDebloat() {
+        // RAM Boost & TRIM
         LinearLayout ramCard = makeCard();
-        ramCard.addView(makeText("Guardia RAM Boost + eMMC 5.1", 14, COL_TEXT, true));
-        ramCard.addView(spacer(4));
-        ramCard.addView(makeText(
-            "En Moto G15 (4 GB LPDDR4X + eMMC 5.1), desactivar RAM Boost evita paginación al almacenamiento lento. Usa también TRIM periódico antes de exportar video o jugar.",
-            12, COL_SUB, false));
-        ramCard.addView(spacer(8));
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        Button bSettings = makeButton("Abrir Ajustes Sistema", COL_AMBER, COL_BG);
-        bSettings.setOnClickListener(v -> {
+        ramCard.addView(makeText("RAM Boost Guard + TRIM eMMC 5.1", 14, COL_TEXT, true));
+        ramCard.addView(spacer(6));
+        LinearLayout rr = new LinearLayout(this);
+        rr.setOrientation(LinearLayout.HORIZONTAL);
+        Button bs = makeButton("Ajustes Sistema", COL_AMBER, COL_BG);
+        bs.setOnClickListener(v -> {
             try { startActivity(new Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)); }
             catch (Throwable t) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
         });
-        Button bTrim = makeButton("TRIM eMMC", COL_TEAL, COL_BG);
-        bTrim.setOnClickListener(v -> runScriptBatch("TRIM + Cachés", "sm fstrim\npm trim-caches 500M"));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = dp(8);
-        row.addView(bSettings, lp);
-        row.addView(bTrim, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ramCard.addView(row);
+        Button bt = makeButton("TRIM + Limpiar Caché", COL_TEAL, COL_BG);
+        bt.setOnClickListener(v -> runScriptBatch("TRIM + Cachés", "sm fstrim\npm trim-caches 4096G"));
+        rr.addView(bs, weightLp(1f, 8));
+        rr.addView(bt, weightLp(1f, 0));
+        ramCard.addView(rr);
         contentContainer.addView(ramCard);
 
-        LinearLayout header = makeCard();
-        header.addView(makeText("Debloat OEM Reversible (Motorola Android 15)", 14, COL_TEXT, true));
-        header.addView(spacer(4));
-        header.addView(makeText("Usa pm disable-user --user 0 (100% reversible con pm enable). Nunca toca cámara, telefonía ni mensajería.", 11, COL_SUB, false));
-        contentContainer.addView(header);
-
-        int installedCount = 0;
+        // One-click Debloat OEM
+        List<String> installedDebloat = new ArrayList<>();
         for (TuningCatalog.DebloatEntry e : TuningCatalog.SAFE_DEBLOAT) {
-            boolean inst = AppInfoHelper.isPackageInstalled(this, e.pkg);
-            if (inst) installedCount++;
-            LinearLayout card = makeCard();
-            LinearLayout top = new LinearLayout(this);
-            top.setOrientation(LinearLayout.HORIZONTAL);
-            top.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout tc = new LinearLayout(this);
-            tc.setOrientation(LinearLayout.VERTICAL);
-            tc.addView(makeText(e.label, 14, inst ? COL_TEXT : COL_MUTED, true));
-            tc.addView(makeText(e.pkg + " · " + e.note, 11, COL_SUB, false));
-            top.addView(tc, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            top.addView(makeBadge(inst ? "INSTALADO" : "NO PRESENTE", inst ? COL_AMBER : COL_MUTED));
-            card.addView(top);
-            if (inst) {
-                card.addView(spacer(8));
-                LinearLayout brow = new LinearLayout(this);
-                brow.setOrientation(LinearLayout.HORIZONTAL);
-                Button off = makeSmallButton("Deshabilitar", COL_RED, COL_TEXT);
-                off.setOnClickListener(v -> runScriptBatch("Deshabilitar " + e.label, "pm disable-user --user 0 " + e.pkg));
-                Button on = makeSmallButton("Re-habilitar", COL_SURFACE_ALT, COL_GREEN);
-                on.setOnClickListener(v -> runScriptBatch("Re-habilitar " + e.label, "pm enable " + e.pkg));
-                LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                l1.rightMargin = dp(8);
-                brow.addView(off, l1);
-                brow.addView(on, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                card.addView(brow);
-            }
-            contentContainer.addView(card);
+            if (AppInfoHelper.isPackageInstalled(this, e.pkg)) installedDebloat.add(e.pkg);
         }
-        if (installedCount == 0) {
-            contentContainer.addView(makeText("Ninguno de los paquetes bloatware de la lista está instalado en este dispositivo (o falta visibilidad).", 11, COL_MUTED, false));
-        }
-    }
+        LinearLayout debHdr = makeCard();
+        debHdr.addView(makeText("Debloat OEM Reversible (" + installedDebloat.size() + " detectados)", 14, COL_TEXT, true));
+        debHdr.addView(spacer(4));
+        debHdr.addView(makeText("Deshabilita telemetría y apps promocionales con pm disable-user --user 0 (reversible al 100%).", 11, COL_SUB, false));
+        debHdr.addView(spacer(8));
+        LinearLayout dr = new LinearLayout(this);
+        dr.setOrientation(LinearLayout.HORIZONTAL);
+        Button bAllOff = makeSmallButton("Deshabilitar todo (" + installedDebloat.size() + ")", COL_RED, COL_TEXT);
+        bAllOff.setOnClickListener(v -> {
+            if (installedDebloat.isEmpty()) { toast("No se detectó bloatware instalado."); return; }
+            runScriptBatch("Debloat OEM Total", TuningCatalog.buildDebloatAllScript(installedDebloat));
+        });
+        Button bAllOn = makeSmallButton("Restaurar todos", COL_SURFACE_ALT, COL_GREEN);
+        bAllOn.setOnClickListener(v -> {
+            List<String> all = new ArrayList<>();
+            for (TuningCatalog.DebloatEntry e : TuningCatalog.SAFE_DEBLOAT) all.add(e.pkg);
+            runScriptBatch("Restaurar Bloatware", TuningCatalog.buildRestoreDebloatScript(all));
+        });
+        dr.addView(bAllOff, weightLp(1f, 6));
+        dr.addView(bAllOn, weightLp(1f, 0));
+        debHdr.addView(dr);
+        contentContainer.addView(debHdr);
 
-    private void renderShellAndMyths() {
-        // Live Shell runner
+        // Live Shizuku Shell Console
         LinearLayout shCard = makeCard();
-        shCard.addView(makeText("Consola Shell / Shizuku / Root", 14, COL_TEXT, true));
+        shCard.addView(makeText("Consola Shell / Shizuku (Sin Root)", 14, COL_TEXT, true));
         shCard.addView(spacer(6));
-
         EditText cmdInput = new EditText(this);
-        cmdInput.setHint("Ej: dumpsys battery | sm fstrim | dumpsys media.camera");
-        cmdInput.setHintTextColor(COL_MUTED);
-        cmdInput.setTextColor(COL_TEXT);
-        cmdInput.setTypeface(Typeface.MONOSPACE);
-        cmdInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        cmdInput.setHint("Ej: dumpsys activity settings | sm fstrim");
+        cmdInput.setHintTextColor(COL_MUTED); cmdInput.setTextColor(COL_TEXT);
+        cmdInput.setTypeface(Typeface.MONOSPACE); cmdInput.setTextSize(12);
         cmdInput.setBackground(roundBox(COL_BG, COL_BORDER, 1, 8));
         cmdInput.setPadding(dp(10), dp(10), dp(10), dp(10));
         shCard.addView(cmdInput);
@@ -652,25 +705,22 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         gcamBtn.setOnClickListener(v -> new AlertDialog.Builder(this)
             .setTitle("GCam LMC 8.4 R18F1 (Moto G15)")
             .setMessage(TuningCatalog.verifiedGcamGuide())
-            .setPositiveButton("Copiar guía", (d, w) -> copyText("Guía LMC 8.4", TuningCatalog.verifiedGcamGuide()))
-            .setNegativeButton("Cerrar", null)
-            .show());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = dp(8);
-        runRow.addView(execBtn, lp);
+            .setPositiveButton("Copiar", (d, w) -> copyText("Guía LMC 8.4", TuningCatalog.verifiedGcamGuide()))
+            .setNegativeButton("Cerrar", null).show());
+        runRow.addView(execBtn, weightLp(1f, 8));
         runRow.addView(gcamBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         shCard.addView(runRow);
         shCard.addView(spacer(8));
 
-        // Quick preset chips
         HorizontalScrollView phsv = new HorizontalScrollView(this);
         LinearLayout prows = new LinearLayout(this);
         String[][] presets = {
-            {"Batería", "dumpsys battery | head -n 15"},
+            {"Anti-Kill", "settings get global settings_enable_monitor_phantom_procs; device_config get activity_manager max_phantom_processes; device_config get activity_manager max_cached_processes; device_config get activity_manager use_compaction"},
+            {"Flags ART", "device_config get runtime_native_boot usap_pool_enabled; device_config get runtime_native_boot enable_uffd_gc_2; getprop debug.hwui.renderer"},
             {"Swaps", "cat /proc/swaps; free -m"},
-            {"Display", "wm size; dumpsys display | grep fps= | head -n 5"},
-            {"RAW Check", "dumpsys media.camera | grep -A1 availableCapabilities | head -n 16"},
-            {"Thermal", "dumpsys thermalservice | head -n 20"}
+            {"Batería", "dumpsys battery | head -n 12"},
+            {"RAW Check", "dumpsys media.camera | grep -A1 availableCapabilities | head -n 12"},
+            {"Thermal", "dumpsys thermalservice | head -n 16"}
         };
         for (String[] pr : presets) {
             TextView chip = makeText(pr[0], 11, COL_TEAL, true);
@@ -678,10 +728,7 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
             chip.setPadding(dp(10), dp(6), dp(10), dp(6));
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             clp.rightMargin = dp(6);
-            chip.setOnClickListener(v -> {
-                cmdInput.setText(pr[1]);
-                runScriptBatch(pr[0], pr[1]);
-            });
+            chip.setOnClickListener(v -> { cmdInput.setText(pr[1]); runScriptBatch(pr[0], pr[1]); });
             prows.addView(chip, clp);
         }
         phsv.addView(prows);
@@ -696,40 +743,112 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         shCard.addView(liveConsoleView);
         contentContainer.addView(shCard);
 
-        // Anti-placebo matrix
-        LinearLayout mythTitle = makeCard();
-        mythTitle.addView(makeText("Auditoría Anti-Placebo (Verdad vs. Mitos)", 15, COL_TEAL, true));
-        mythTitle.addView(spacer(4));
-        mythTitle.addView(makeText("Separación técnica honesta de lo que SÍ mejora el Moto G15 frente a consejos falsos o dañinos.", 12, COL_SUB, false));
-        contentContainer.addView(mythTitle);
-
+        // Anti-Placebo Audit v2.0
+        LinearLayout mTitle = makeCard();
+        mTitle.addView(makeText("Auditoría Anti-Placebo v2.0 (Verdad vs. Mitos)", 14.5f, COL_TEAL, true));
+        contentContainer.addView(mTitle);
         for (TuningCatalog.MythEntry m : TuningCatalog.MYTHS) {
             LinearLayout card = makeCard();
             LinearLayout top = new LinearLayout(this);
             top.setOrientation(LinearLayout.HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
-            top.addView(makeText(m.title, 13, COL_TEXT, true),
+            top.addView(makeText(m.title, 12.5f, COL_TEXT, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            int badgeCol = m.real ? COL_GREEN : (m.harmful ? COL_RED : COL_AMBER);
-            top.addView(makeBadge(m.badge, badgeCol));
+            top.addView(makeBadge(m.badge, m.real ? COL_GREEN : (m.harmful ? COL_RED : COL_AMBER)));
             card.addView(top);
             card.addView(spacer(4));
-            card.addView(makeText(m.detail, 12, COL_SUB, false));
+            card.addView(makeText(m.detail, 11.5f, COL_SUB, false));
             contentContainer.addView(card);
         }
     }
 
+    private void runBenchmark(AppInfoHelper.AppItem item) {
+        if (currentBackend != ShellExecutor.Backend.SHIZUKU_SHELL) {
+            copyText("Benchmark " + item.label, toAdbCommandBlock(TuningCatalog.buildBenchCommand(item.pkg)));
+            return;
+        }
+        toast("Midiendo arranque de " + item.label + "...");
+        executor.execute(() -> {
+            ShellExecutor.Result r = ShellExecutor.exec(TuningCatalog.buildBenchCommand(item.pkg));
+            DeviceDiagnostics.Snapshot snap = DeviceDiagnostics.collect(MainActivity.this);
+            int ms = BenchmarkHelper.parseTotalTimeMs(r.stdout);
+            String cmp = BenchmarkHelper.formatComparison(MainActivity.this, item.pkg, ms, snap.ramAvailMb);
+            main.post(() -> {
+                consoleAppend("\n$ [BENCH " + item.label + "]\n" + r.stdout + "\n" + cmp + "\n");
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("Benchmark real — " + item.label)
+                    .setMessage(cmp + "\n\nSalida:\n" + r.stdout)
+                    .setPositiveButton("Guardar como ANTES", (d, w) -> {
+                        if (ms > 0) {
+                            BenchmarkHelper.saveBaseline(MainActivity.this, item.pkg, ms, snap.ramAvailMb);
+                            toast("Línea base guardada (" + ms + " ms).");
+                            renderCurrentTab();
+                        } else {
+                            toast("No se pudo leer TotalTime.");
+                        }
+                    })
+                    .setNegativeButton("Cerrar", null)
+                    .show();
+            });
+        });
+    }
+
+    private void addProfileCard(String title, String desc, int accent, String script) {
+        LinearLayout card = makeCard();
+        card.addView(makeText(title, 14.5f, accent, true));
+        card.addView(spacer(4));
+        card.addView(makeText(desc, 11.5f, COL_SUB, false));
+        card.addView(spacer(9));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button apply = makeButton("Aplicar ahora", accent, COL_BG);
+        apply.setOnClickListener(v -> runScriptBatch(title, script));
+        Button copy = makeButton("Copiar ADB", COL_SURFACE_ALT, COL_TEXT);
+        copy.setOnClickListener(v -> copyText(title + " (ADB)", toAdbCommandBlock(script)));
+        row.addView(apply, weightLp(1f, 8));
+        row.addView(copy, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(row);
+        contentContainer.addView(card);
+    }
+
+    private interface ChipCallback { void onSelect(String val); }
+
+    private View makeChipRow(String[] values, String selected, ChipCallback cb) {
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (String val : values) {
+            boolean active = val.equals(selected);
+            TextView chip = makeText(val, 12, active ? COL_BG : COL_TEXT, true);
+            chip.setBackground(roundBox(active ? COL_TEAL : COL_SURFACE_ALT, active ? COL_TEAL : COL_BORDER, 1, 999));
+            chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            chip.setOnClickListener(v -> cb.onSelect(val));
+            row.addView(chip, lp);
+        }
+        hsv.addView(row);
+        return hsv;
+    }
+
+    private List<String> installedCorePackages() {
+        List<String> out = new ArrayList<>();
+        for (String p : TuningCatalog.CORE_SYSTEM_PKGS) {
+            if (AppInfoHelper.isPackageInstalled(this, p)) out.add(p);
+        }
+        return out;
+    }
+
     private void runScriptBatch(String label, String script) {
         consoleAppend("\n$ [" + label + "]\n");
-        if (currentBackend == ShellExecutor.Backend.ADB_ONLY && !ShellExecutor.isShizukuWaitingPermission()) {
+        if (currentBackend != ShellExecutor.Backend.SHIZUKU_SHELL) {
             String adb = toAdbCommandBlock(script);
-            consoleAppend("Sin Shizuku/Root. Script ADB listo para copiar:\n" + adb + "\n");
+            consoleAppend("Shizuku no activo. Comandos ADB listos:\n" + adb + "\n");
             new AlertDialog.Builder(this)
-                .setTitle("Sin Shizuku ni Root activo")
-                .setMessage("Inicia Shizuku o copia estos comandos para ejecutarlos desde PC con ADB:\n\n" + adb)
+                .setTitle("Shizuku no activo (Sin Root)")
+                .setMessage("Inicia Shizuku desde Depuración inalámbrica o copia estos comandos ADB:\n\n" + adb)
                 .setPositiveButton("Copiar ADB", (d, w) -> copyText(label, adb))
-                .setNegativeButton("Cerrar", null)
-                .show();
+                .setNegativeButton("Cerrar", null).show();
             return;
         }
         toast("Ejecutando: " + label + "...");
@@ -737,24 +856,20 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
             ShellExecutor.Result res = ShellExecutor.exec(script);
             main.post(() -> {
                 StringBuilder msg = new StringBuilder();
-                msg.append("[").append(res.backend.label).append(" · exit=").append(res.exitCode)
-                    .append(" · ").append(res.durationMs).append("ms]\n");
+                msg.append("[exit=").append(res.exitCode).append(" · ").append(res.durationMs).append("ms]\n");
                 if (!res.stdout.isEmpty()) msg.append(res.stdout).append("\n");
                 if (!res.stderr.isEmpty()) msg.append("ERR: ").append(res.stderr).append("\n");
                 consoleAppend(msg.toString());
                 toast(res.ok() ? ("OK: " + label) : ("Revisar log (exit " + res.exitCode + ")"));
+                refreshAllAsync();
             });
         });
     }
 
     private void consoleAppend(String s) {
         consoleLog.append(s);
-        if (consoleLog.length() > 14000) {
-            consoleLog.delete(0, consoleLog.length() - 10000);
-        }
-        if (liveConsoleView != null) {
-            liveConsoleView.setText(consoleLog.toString());
-        }
+        if (consoleLog.length() > 16000) consoleLog.delete(0, consoleLog.length() - 12000);
+        if (liveConsoleView != null) liveConsoleView.setText(consoleLog.toString());
     }
 
     private String toAdbCommandBlock(String script) {
@@ -770,7 +885,7 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
             cm.setPrimaryClip(ClipData.newPlainText(label, text));
-            toast("Copiado al portapapeles: " + label);
+            toast("Copiado: " + label);
         }
     }
 
@@ -781,8 +896,12 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         return out;
     }
 
-    private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    private void toast(String msg) { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show(); }
+
+    private LinearLayout.LayoutParams weightLp(float w, int marginRightDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, w);
+        if (marginRightDp > 0) lp.rightMargin = dp(marginRightDp);
+        return lp;
     }
 
     private LinearLayout makeCard() {
@@ -790,8 +909,7 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setBackground(roundBox(COL_SURFACE, COL_BORDER, 1, 12));
         ll.setPadding(dp(14), dp(12), dp(14), dp(12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(10);
         ll.setLayoutParams(lp);
         return ll;
@@ -807,9 +925,9 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
     }
 
     private TextView makeBadge(String text, int color) {
-        TextView tv = makeText(text, 10, color, true);
+        TextView tv = makeText(text, 9.5f, color, true);
         tv.setBackground(roundBox(Color.argb(40, Color.red(color), Color.green(color), Color.blue(color)), color, 1, 999));
-        tv.setPadding(dp(10), dp(4), dp(10), dp(4));
+        tv.setPadding(dp(9), dp(4), dp(9), dp(4));
         return tv;
     }
 
@@ -821,15 +939,15 @@ public class MainActivity extends Activity implements ShizukuBridge.StatusListen
         b.setTextColor(fg);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setBackground(roundBox(bg, COL_BORDER, 1, 10));
-        b.setPadding(dp(14), dp(10), dp(14), dp(10));
+        b.setPadding(dp(12), dp(10), dp(12), dp(10));
         return b;
     }
 
     private Button makeSmallButton(String text, int bg, int fg) {
         Button b = makeButton(text, bg, fg);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
         b.setPadding(dp(8), dp(7), dp(8), dp(7));
-        b.setMinimumHeight(dp(36));
+        b.setMinimumHeight(dp(34));
         return b;
     }
 

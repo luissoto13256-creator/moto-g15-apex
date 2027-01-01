@@ -89,3 +89,22 @@ Hallazgo crítico documentado por la comunidad (`RchrdAriza/moto-g15-raw`):
 | `vm.swappiness`, `dirty_ratio`, `read_ahead_kb`, `iostats` | No | Sí (incluido en `magisk-module/`) |
 | MediaTek `ged` / `fpsgo` / `ppm` (cuando existan nodos escribibles) | No | Sí (dinámico con backup) |
 | Desbloqueo RAW16 en `/vendor/lib64/libmtkcam_metastore.so` | No | Sí (vía `RchrdAriza/moto-g15-raw` con hash exacto) |
+
+---
+
+## 5. Profundización v2.0.0 (100% Sin Root — Android 15)
+
+| Ajuste no-root (Shizuku / ADB) | Namespace / Comando | Efecto real en Moto G15 (4 GB / eMMC 5.1) |
+|---|---|---|
+| **Phantom Process Killer OFF** | `settings put global settings_enable_monitor_phantom_procs false` + `device_config put activity_manager max_phantom_processes 2147483647` | Evita cierres `Signal 9` en procesos secundarios (Termux, navegadores pesados, apps multitarea) |
+| **App Compaction** | `device_config put activity_manager use_compaction true` | Comprime páginas inactivas en caché en RAM antes de que **LMKD** las mate |
+| **Ranuras de caché seguras** | `device_config put activity_manager max_cached_processes 48..64` | Evita cierres prematuros por `TOO_MANY_EMPTY_PROCS` (el tope stock típico es 32; **512 sería dañino** en 4 GB) |
+| **Persistencia de flags** | `device_config set_sync_disabled_for_tests persistent` | Evita que Google Play Services revierta las flags (se restaura a `none` en `--profile restore`) |
+| **USAP Pool** | `device_config put runtime_native_boot usap_pool_enabled true` | Pre-bifurca procesos Zygote para reducir tiempos de arranque en frío |
+| **UFFD Concurrent GC** | `device_config put runtime_native_boot enable_uffd_gc_2 true` | Recolección de basura concurrente moderna con menos micro-tirones |
+| **Sin profilers/telemetría interna** | `profcollect_native_boot`, `latency_tracker`, `interaction_jank_monitor`, `activity_starts_logging_enabled` | Reduce CPU e I/O sobre la eMMC 5.1 |
+| **AdServices / Privacy Sandbox OFF** | `device_config put adservices global_kill_switch true` (+kill-switches) | Libera CPU/RAM de fondo en Android 15 |
+| **Mali-G52 SkiaGL Guard** | `debug.hwui.renderer=skiagl`, `render_dirty_regions=true`, `latch_unsignaled=0` | Estabilidad gráfica y menos tearing diagonal en GPUs MediaTek Mali *(se reinicia en cada reboot; se reaplica en 1 toque con el Quick Settings Tile)* |
+| **ART AOT Núcleo UI** | `cmd package compile -m speed -f <SystemUI/Launcher/Teclado/Cámara>` + `pm art cleanup` | Acelera transiciones y arranque de apps clave sin llenar la eMMC |
+| **Protección por app** | `dumpsys deviceidle whitelist`, `except-idle-whitelist`, `am set-standby-bucket active`, `RUN_ANY_IN_BACKGROUND allow` | Impide que Android suspenda o congele tus apps críticas |
+| **Límite físico honesto: LMKD** | *(kernel Linux)* | **No se puede desactivar sin root** (hacerlo congelaría el sistema en 0 MB libres). Combinar Anti-Phantom + Compaction + Whitelist + Debloat resuelve la mayoría de cierres en 4 GB |

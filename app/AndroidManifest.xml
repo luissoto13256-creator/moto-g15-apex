@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.moto.g15apex"
-    android:versionCode="100"
-    android:versionName="1.0.0">
+    android:versionCode="200"
+    android:versionName="2.0.0">
 
     <!-- targetSdk 35 = Android 15 (Moto G15 nativo); minSdk 29 = Android 10 -->
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
 
-    <!-- Sin permiso INTERNET: 100% offline, privado, sin telemetría ni anuncios -->
+    <!-- 100% SIN ROOT y 100% OFFLINE: cero permiso INTERNET, cero telemetría -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
@@ -44,7 +44,19 @@
             </intent-filter>
         </activity>
 
-        <!-- Recibe el Binder del servidor Shizuku (ADB UID 2000 o Root UID 0) -->
+        <!-- Quick Settings Tile para reaplicar Mali Guard / Turbo tras reiniciar -->
+        <service
+            android:name=".ApexTileService"
+            android:exported="true"
+            android:label="G15 Apex Boost"
+            android:icon="@drawable/ic_launcher_fg"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Recibe el Binder del servidor Shizuku (ADB sin root UID 2000) -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="com.moto.g15apex.shizuku"

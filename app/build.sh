@@ -17,7 +17,7 @@ BUILD="$APP_DIR/build"
 GEN="$BUILD/gen"
 OBJ="$BUILD/obj"
 DEX="$BUILD/dex"
-OUT_APK="$BUILD/G15Apex-v1.0.0.apk"
+OUT_APK="$BUILD/G15Apex-v2.0.0.apk"
 KEYSTORE="${KEYSTORE_PATH:-$BUILD/debug.keystore}"
 
 rm -rf "$BUILD"

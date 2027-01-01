@@ -1,0 +1,2 @@
+70873f79e0e68a21ca3e251c3b724ebccef89f8dad262c1d50edc825361b03ef  releases/v2.0.0/G15Apex-v2.0.0.apk
+a319bca96a26d3271187af8f437bcb001d64eb8afb330266e1af4697cb21e849  releases/v2.0.0/g15_apex.sh
